@@ -431,6 +431,7 @@ fun SettingsTab(app: VercoApp) {
     val cfg by app.store.config.collectAsState()
     val text by app.phone.statusText.collectAsState()
     val pushText by app.phone.pushText.collectAsState()
+    val online by app.store.online.collectAsState()
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     val c = cfg ?: return
@@ -440,7 +441,17 @@ fun SettingsTab(app: VercoApp) {
         item { KV("Toestelnummer", c.ext) }
         item { KV("Bedrijf", c.company) }
         item { KV("Status", text) }
-        item { KV("Wekken (push)", pushText) }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Verbonden op deze telefoon", fontWeight = FontWeight.SemiBold)
+                    Text(if (online) "Je bent bereikbaar op je toestelnummer." else "Uit: de app gaat niet over en je kunt er niet mee bellen. Zet weer aan om verder te gaan.",
+                        color = Color.Gray, fontSize = 13.sp)
+                }
+                Switch(checked = online, onCheckedChange = { app.store.setOnline(it) })
+            }
+        }
+        item { KV("Wekken (push)", if (online) pushText else "Uit (niet verbonden)") }
         item { SectionTitle("Bellen vanuit contacten") }
         item { CallRoutingSetting() }
         item { SectionTitle("Centrale") }

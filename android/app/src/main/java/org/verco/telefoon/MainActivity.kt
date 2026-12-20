@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -39,14 +40,19 @@ class MainActivity : ComponentActivity() {
         // instellingen gewijzigd -> bellen (opnieuw) starten, service aan/uit
         lifecycleScope.launch {
             // 'active' = direct met de centrale (kantoor-wifi/VPN) of via het tussenstation; wisselt mee met het netwerk
-            app.store.active.collectLatest { cfg ->
-                if (cfg != null) {
+            app.store.active.combine(app.store.online) { cfg, on -> cfg to on }.collectLatest { (cfg, on) ->
+                if (cfg != null && on) {
                     app.phone.start(cfg)
                     Push.init(this@MainActivity, cfg)
                     PhoneService.start(this@MainActivity)
                 } else {
                     app.phone.stop()
                     PhoneService.stop(this@MainActivity)
+                    if (cfg != null) {
+                        // de gebruiker heeft 'Verbonden' uitgezet: afgemeld bij de centrale, instellingen blijven staan
+                        app.phone.status.value = PhoneManager.Status.OFF
+                        app.phone.statusText.value = "Niet verbonden (uitgezet)"
+                    }
                 }
             }
         }

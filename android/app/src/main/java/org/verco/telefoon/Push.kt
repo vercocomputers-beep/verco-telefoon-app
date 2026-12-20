@@ -70,6 +70,7 @@ class VercoFirebaseService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         if (message.data["type"] != "call") return
         val app = VercoApp.instance
+        if (!app.store.online.value) return      // gebruiker heeft 'Verbonden' uitgezet: niet wekken
         val cfg = app.store.active.value ?: app.store.config.value ?: return
         Handler(Looper.getMainLooper()).post {
             PhoneService.start(app)

@@ -124,6 +124,13 @@ class AccountStore(context: Context) {
     val active = MutableStateFlow<ProvisioningConfig?>(null)
     val busy = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
+    /** Keuze van de gebruiker: wel of niet verbonden (bereikbaar) op deze telefoon. Blijft bewaard; afmelden is niet nodig. */
+    val online = MutableStateFlow(prefs.getBoolean("online", true))
+
+    fun setOnline(v: Boolean) {
+        prefs.edit().putBoolean("online", v).apply()
+        online.value = v
+    }
     /** 'Niet storen' van deze gebruiker (via de centrale, /prov/cti). */
     val dnd = MutableStateFlow(false)
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
