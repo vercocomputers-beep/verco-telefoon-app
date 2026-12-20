@@ -158,6 +158,13 @@ fun BrandHeader(app: VercoApp) {
     val text by app.phone.statusText.collectAsState()
     val ctx = LocalContext.current
     val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+    val online by app.store.online.collectAsState()
+    var askOff by remember { mutableStateOf(false) }
+    if (askOff) AlertDialog(onDismissRequest = { askOff = false },
+        title = { Text("Verbinding uitzetten?") },
+        text = { Text("De app gaat dan niet meer over en je kunt er niet mee bellen. Je vaste toestel blijft werken. Tik later opnieuw op de knop om weer te verbinden.") },
+        confirmButton = { TextButton(onClick = { askOff = false; app.store.setOnline(false) }) { Text("Uitzetten") } },
+        dismissButton = { TextButton(onClick = { askOff = false }) { Text("Annuleren") } })
     val dot = when (st) {
         PhoneManager.Status.REGISTERED -> Green
         PhoneManager.Status.CONNECTING -> Color(0xFFFFB020)
@@ -181,11 +188,15 @@ fun BrandHeader(app: VercoApp) {
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clip(CircleShape).background(Color(0x26FFFFFF)).padding(horizontal = 10.dp, vertical = 6.dp)
+                // tikken = verbinding aan/uit (uitzetten eerst bevestigen, aanzetten meteen)
+                modifier = Modifier.clip(CircleShape).background(Color(0x26FFFFFF))
+                    .clickable { if (online) askOff = true else app.store.setOnline(true) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
                 Spacer(Modifier.width(7.dp))
-                Text(if (st == PhoneManager.Status.REGISTERED) "Verbonden" else text, color = Color.White, fontSize = 12.sp, maxLines = 1)
+                Text(if (!online) "Uit · tik om te verbinden" else if (st == PhoneManager.Status.REGISTERED) "Verbonden" else text,
+                    color = Color.White, fontSize = 12.sp, maxLines = 1)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -432,6 +443,7 @@ fun SettingsTab(app: VercoApp) {
     val text by app.phone.statusText.collectAsState()
     val pushText by app.phone.pushText.collectAsState()
     val online by app.store.online.collectAsState()
+    val appVersion = remember { runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?" }
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     val c = cfg ?: return
@@ -462,7 +474,7 @@ fun SettingsTab(app: VercoApp) {
             TextButton(onClick = { app.phone.stop(); app.phone.start(c) }) { Text("Opnieuw verbinden") }
             TextButton(onClick = { confirm = true }) { Text("Afmelden van deze telefoon", color = Red) }
         }
-        item { Text("Verco Telefoon 0.2 (Android) · open source (GPLv3) · Linphone-bouwdoos van Belledonne Communications",
+        item { Text("Verco Telefoon $appVersion (Android) · open source (GPLv3) · Linphone-bouwdoos van Belledonne Communications",
             Modifier.padding(16.dp), fontSize = 12.sp, color = Color.Gray) }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
