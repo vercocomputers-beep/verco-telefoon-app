@@ -12,12 +12,12 @@ if (file("google-services.json").exists()) {
 
 android {
     namespace = "org.verco.telefoon"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "org.verco.telefoon"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.2.0"
     }
