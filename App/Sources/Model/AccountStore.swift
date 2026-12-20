@@ -28,6 +28,48 @@ final class AccountStore: ObservableObject {
         await setup(link: link)
     }
 
+    /// Korte instelcode van de beheerder, bijv. "peelkant-K7MX42" -> https://peelkant.app.cloud2go.nl/prov/code?c=K7MX42
+    func setup(code input: String) async {
+        error = nil
+        let t = input.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
+        guard let dash = t.lastIndex(of: "-"), dash > t.startIndex else {
+            error = "Typ de code precies over, bijvoorbeeld peelkant-K7MX42."
+            return
+        }
+        let prefix = t[..<dash].lowercased()
+        let code = t[t.index(after: dash)...].uppercased().filter { $0.isLetter || $0.isNumber }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789.:-")
+        guard code.count == 6, prefix.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+            error = "Typ de code precies over, bijvoorbeeld peelkant-K7MX42."
+            return
+        }
+        let host = prefix.contains(".") ? prefix : "\(prefix).app.cloud2go.nl"
+        guard let url = URL(string: "https://\(host)/prov/code?c=\(code)") else {
+            error = "Typ de code precies over, bijvoorbeeld peelkant-K7MX42."
+            return
+        }
+        busy = true
+        var linkText: String?
+        do {
+            var req = URLRequest(url: url, timeoutInterval: 15)
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if status == 200, let l = obj?["link"] as? String {
+                linkText = l
+            } else {
+                error = (obj?["error"] as? String) ?? "De centrale antwoordt met fout \(status)."
+            }
+        } catch {
+            self.error = "De centrale is niet bereikbaar. Controleer de code en de internetverbinding."
+        }
+        busy = false
+        if let l = linkText, let u = URL(string: l) {
+            await setup(from: u)
+        }
+    }
+
     func setup(link: SetupLink) async {
         busy = true
         error = nil

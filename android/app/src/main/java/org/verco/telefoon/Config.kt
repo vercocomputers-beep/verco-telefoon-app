@@ -228,6 +228,35 @@ class AccountStore(context: Context) {
         setup(link)
     }
 
+    /** Korte instelcode van de beheerder, bijv. "peelkant-K7MX42" -> https://peelkant.app.cloud2go.nl/prov/code?c=K7MX42 */
+    suspend fun setupCode(input: String) {
+        error.value = null
+        val t = input.trim().replace(" ", "")
+        val i = t.lastIndexOf('-')
+        val prefix = if (i > 0) t.substring(0, i).lowercase() else ""
+        val code = (if (i > 0) t.substring(i + 1) else t).uppercase().filter { it.isLetterOrDigit() }
+        if (prefix.isEmpty() || code.length != 6 || !Regex("[a-z0-9.:-]+").matches(prefix)) {
+            error.value = "Typ de code precies over, bijvoorbeeld peelkant-K7MX42."
+            return
+        }
+        val host = if (prefix.contains('.')) prefix else "$prefix.app.cloud2go.nl"
+        busy.value = true
+        val link = try {
+            val body = withContext(Dispatchers.IO) { fetch("https://$host/prov/code?c=$code") }
+            JSONObject(body).getString("link")
+        } catch (e: Exception) {
+            error.value = when (e) {
+                is java.net.ConnectException, is java.net.SocketTimeoutException, is java.net.UnknownHostException ->
+                    "De centrale is niet bereikbaar. Controleer de code en de internetverbinding."
+                else -> e.message ?: "Code controleren mislukt"
+            }
+            null
+        } finally {
+            busy.value = false
+        }
+        if (link != null) setup(link)
+    }
+
     suspend fun setup(link: SetupLink, quiet: Boolean = false) {
         busy.value = true
         if (!quiet) error.value = null

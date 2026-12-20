@@ -63,13 +63,26 @@ class MainActivity : ComponentActivity() {
             VercoTheme {
                 AppRoot(
                     app = app,
-                    onScan = {
-                        scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                            .setPrompt("Scan de QR-code van de telefooncentrale").setBeepEnabled(false).setOrientationLocked(true))
+                    onScan = { front ->
+                        val opts = ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setPrompt("Scan de QR-code van de telefooncentrale").setBeepEnabled(false).setOrientationLocked(true)
+                        if (front) frontCameraIndex()?.let { opts.setCameraId(it) }
+                        scan.launch(opts)
                     },
                 )
             }
         }
+    }
+
+    /** Index van de voorcamera voor de QR-scanner (oude camera-nummering, die de scanner gebruikt). */
+    @Suppress("DEPRECATION")
+    private fun frontCameraIndex(): Int? {
+        val info = android.hardware.Camera.CameraInfo()
+        for (i in 0 until android.hardware.Camera.getNumberOfCameras()) {
+            android.hardware.Camera.getCameraInfo(i, info)
+            if (info.facing == android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT) return i
+        }
+        return null
     }
 
     override fun onNewIntent(intent: Intent) {

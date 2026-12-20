@@ -4,6 +4,8 @@ import SwiftUI
 struct SetupView: View {
     @EnvironmentObject var store: AccountStore
     @State private var scanning = false
+    @State private var askCode = false
+    @State private var codeText = ""
 
     var body: some View {
         VStack(spacing: 24) {
@@ -44,6 +46,14 @@ struct SetupView: View {
                     Label("Instellink plakken", systemImage: "doc.on.clipboard")
                 }
                 .font(.subheadline)
+
+                Button {
+                    codeText = ""
+                    askCode = true
+                } label: {
+                    Label("Code invoeren", systemImage: "keyboard")
+                }
+                .font(.subheadline)
             }
 
             if let e = store.error {
@@ -57,6 +67,15 @@ struct SetupView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(.bottom)
+        }
+        .alert("Code invoeren", isPresented: $askCode) {
+            TextField("klant-CODE", text: $codeText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Instellen") { Task { await store.setup(code: codeText) } }
+            Button("Annuleren", role: .cancel) {}
+        } message: {
+            Text("Typ de code die je van je beheerder kreeg, bijvoorbeeld peelkant-K7MX42.")
         }
         .sheet(isPresented: $scanning) {
             QRScannerView { code in

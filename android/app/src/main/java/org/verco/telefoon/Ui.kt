@@ -55,7 +55,7 @@ fun VercoTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun AppRoot(app: VercoApp, onScan: () -> Unit) {
+fun AppRoot(app: VercoApp, onScan: (Boolean) -> Unit) {
     val cfg by app.store.config.collectAsState()
     val phase by app.phone.phase.collectAsState()
     when {
@@ -68,11 +68,27 @@ fun AppRoot(app: VercoApp, onScan: () -> Unit) {
 // ------------------------------------------------------------------ instellen
 
 @Composable
-fun SetupScreen(app: VercoApp, onScan: () -> Unit) {
+fun SetupScreen(app: VercoApp, onScan: (Boolean) -> Unit) {
     val busy by app.store.busy.collectAsState()
     val error by app.store.error.collectAsState()
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    var codeOpen by remember { mutableStateOf(false) }
+    var codeText by remember { mutableStateOf("") }
+    if (codeOpen) {
+        AlertDialog(onDismissRequest = { codeOpen = false },
+            title = { Text("Code invoeren") },
+            text = {
+                Column {
+                    Text("Typ de code die je van je beheerder kreeg, bijvoorbeeld peelkant-K7MX42.", color = Color.Gray, fontSize = 14.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = codeText, onValueChange = { codeText = it }, singleLine = true,
+                        placeholder = { Text("klant-CODE") })
+                }
+            },
+            confirmButton = { TextButton(onClick = { codeOpen = false; scope.launch { app.store.setupCode(codeText) } }) { Text("Instellen") } },
+            dismissButton = { TextButton(onClick = { codeOpen = false }) { Text("Annuleren") } })
+    }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(96.dp).clip(CircleShape).background(Navy), contentAlignment = Alignment.Center) {
@@ -85,9 +101,11 @@ fun SetupScreen(app: VercoApp, onScan: () -> Unit) {
             color = Color.Gray)
         Spacer(Modifier.height(24.dp))
         if (busy) CircularProgressIndicator() else {
-            Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { onScan(false) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("QR-code scannen")
             }
+            TextButton(onClick = { onScan(true) }) { Text("Scannen met de voorcamera") }
+            TextButton(onClick = { codeText = ""; codeOpen = true }) { Text("Code invoeren") }
             TextButton(onClick = {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
