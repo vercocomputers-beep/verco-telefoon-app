@@ -49,14 +49,36 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
     private var friendList: FriendList? = null
     private var pushToken = ""
     private var pushProject = ""
+    /** Push-gegevens zijn gewijzigd en moeten nog met een nieuwe aanmelding bij de centrale komen. */
+    private var pushNeedsRegister = false
+    private var pushRegisterStarted = false
+    private var pushRetries = 0
+    /** Voor het scherm Instellingen: staat de pushsleutel bij de centrale? */
+    val pushText = MutableStateFlow("Wacht op pushsleutel…")
     private var ringtone: android.media.Ringtone? = null
 
     private val listener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(core: Core, account: Account, state: RegistrationState?, message: String) {
             when (state) {
-                RegistrationState.Ok -> { status.value = Status.REGISTERED; statusText.value = "Aangemeld" }
-                RegistrationState.Progress, RegistrationState.Refreshing ->
+                RegistrationState.Ok -> {
+                    status.value = Status.REGISTERED; statusText.value = "Aangemeld"
+                    if (pushNeedsRegister) {
+                        if (pushRegisterStarted) {
+                            // deze aanmelding is gestart nadat de pushsleutel is gezet: de centrale heeft hem nu
+                            pushNeedsRegister = false
+                            pushText.value = "Actief (centrale kan de app wekken)"
+                        } else if (pushRetries < 5) {
+                            // de aanmelding die nu klaar is, was al onderweg toen de pushsleutel binnenkwam:
+                            // opnieuw aanmelden, anders staat de app tot een uur lang zonder push bij de centrale
+                            pushRetries++
+                            core.refreshRegisters()
+                        }
+                    }
+                }
+                RegistrationState.Progress, RegistrationState.Refreshing -> {
+                    if (pushNeedsRegister) pushRegisterStarted = true
                     if (status.value != Status.REGISTERED) { status.value = Status.CONNECTING; statusText.value = "Verbinden…" }
+                }
                 RegistrationState.Failed -> { status.value = Status.FAILED; statusText.value = "Aanmelden mislukt: $message" }
                 else -> { status.value = Status.OFF; statusText.value = "Niet aangemeld" }
             }
@@ -207,7 +229,11 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
             params.isRegisterEnabled = true
             params.pushNotificationAllowed = false
             params.remotePushNotificationAllowed = false
-            pushContact()?.let { params.contactUriParameters = it }
+            pushContact()?.let {
+                params.contactUriParameters = it
+                // de eerste aanmelding van deze account gaat meteen mét pushsleutel
+                pushNeedsRegister = true; pushRegisterStarted = false; pushRetries = 0
+            }
             if (cfg.voicemail.isNotEmpty()) params.mwiServerAddress = factory.createAddress("sip:${cfg.sipUser}@$domain")
             val account = c.createAccount(params)
             c.addAuthInfo(auth)
@@ -267,7 +293,11 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
         if (token == pushToken && project == pushProject) return
         pushToken = token
         pushProject = project
+        pushText.value = "Sleutel ontvangen, aanmelden bij de centrale…"
         val acc = core?.defaultAccount ?: return
+        pushNeedsRegister = true
+        pushRegisterStarted = false
+        pushRetries = 0
         val p = acc.params.clone()
         p.contactUriParameters = pushContact()
         acc.params = p

@@ -17,9 +17,24 @@ import com.google.firebase.messaging.RemoteMessage
  */
 object Push {
     private const val TAG = "VercoPush"
+    private var retries = 0
+
+    private fun failed(context: Context, cfg: ProvisioningConfig, reason: String) {
+        Log.w(TAG, reason)
+        VercoApp.instance.phone.pushText.value = "Niet actief: $reason"
+        // later opnieuw proberen (bijv. geen internet bij het starten)
+        if (retries < 6) {
+            retries++
+            Handler(Looper.getMainLooper()).postDelayed({ init(context, cfg) }, 30000L * retries)
+        }
+    }
 
     fun init(context: Context, cfg: ProvisioningConfig) {
-        val f = cfg.fcm ?: return
+        val f = cfg.fcm
+        if (f == null) {
+            VercoApp.instance.phone.pushText.value = "Niet ingesteld op de centrale"
+            return
+        }
         try {
             if (FirebaseApp.getApps(context).isEmpty()) {
                 val options = FirebaseOptions.Builder()
@@ -31,10 +46,10 @@ object Push {
                 FirebaseApp.initializeApp(context.applicationContext, options)
             }
             FirebaseMessaging.getInstance().token
-                .addOnSuccessListener { token -> tokenChanged(token, f.projectId) }
-                .addOnFailureListener { Log.w(TAG, "Geen pushsleutel van Firebase: ${it.message}") }
+                .addOnSuccessListener { token -> retries = 0; tokenChanged(token, f.projectId) }
+                .addOnFailureListener { failed(context.applicationContext, cfg, "geen pushsleutel van Google (${it.message})") }
         } catch (e: Exception) {
-            Log.w(TAG, "Firebase starten mislukt: ${e.message}")
+            failed(context.applicationContext, cfg, "Firebase starten mislukt (${e.message})")
         }
     }
 

@@ -430,6 +430,7 @@ fun CallRoutingSetting() {
 fun SettingsTab(app: VercoApp) {
     val cfg by app.store.config.collectAsState()
     val text by app.phone.statusText.collectAsState()
+    val pushText by app.phone.pushText.collectAsState()
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     val c = cfg ?: return
@@ -439,6 +440,7 @@ fun SettingsTab(app: VercoApp) {
         item { KV("Toestelnummer", c.ext) }
         item { KV("Bedrijf", c.company) }
         item { KV("Status", text) }
+        item { KV("Wekken (push)", pushText) }
         item { SectionTitle("Bellen vanuit contacten") }
         item { CallRoutingSetting() }
         item { SectionTitle("Centrale") }
