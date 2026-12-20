@@ -46,7 +46,13 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Code verkleinen en onleesbaar maken (R8). Het mapping-bestand gaat vanzelf mee in de AAB, zodat
+            // Google Play crashes leesbaar kan tonen. Regels: proguard-rules.pro (Linphone blijft ongemoeid).
+            isMinifyEnabled = true
+            isShrinkResources = false      // bewust uit: Linphone laadt bestanden op naam (certificaten, tonen)
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Symbolen van de native bibliotheken meesturen (leesbare native crashes in Play Console).
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             signingConfig = if (System.getenv("UPLOAD_KEYSTORE_FILE") != null)
                 signingConfigs.getByName("upload")
             else
