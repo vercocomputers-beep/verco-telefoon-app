@@ -25,50 +25,48 @@ class VercoCallRedirectionService : CallRedirectionService() {
     ) {
         val number = handle.schemeSpecificPart?.filter { it in "0123456789*#+" } ?: ""
         if (number.isEmpty()) { placeCallUnmodified(); return }
+        // De gebruiker koos zojuist "Privé (mobiel)" in het keuzeschermpje: dit gesprek gewoon doorlaten.
+        if (number == bypassNumber && System.currentTimeMillis() < bypassUntil) {
+            bypassUntil = 0
+            placeCallUnmodified(); return
+        }
 
         when (CallRouting.mode(this)) {
             CallMode.PRIVE -> placeCallUnmodified()
-            CallMode.ZAAK -> { cancelCall(); callViaVerco(number) }
+            CallMode.ZAAK -> { cancelCall(); callViaVerco(applicationContext, number) }
             CallMode.ASK -> {
                 if (!allowInteractiveResponse) { placeCallUnmodified(); return }
-                arm(this, number)
-                runCatching {
+                // Android geeft een omleidservice maar ~5 seconden; daarna belt hij vanzelf mobiel.
+                // Daarom: het mobiele gesprek meteen annuleren en het keuzeschermpje zonder tijdslimiet tonen.
+                // Kiest de gebruiker "Privé", dan start de app het mobiele gesprek opnieuw.
+                val shown = runCatching {
                     startActivity(
                         Intent(this, CallChoiceActivity::class.java)
                             .putExtra("number", number)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
-                }.onFailure { placeCallUnmodified() }   // lukt het schermpje niet: gewoon mobiel bellen
+                }.isSuccess
+                if (shown) cancelCall() else placeCallUnmodified()   // lukt het schermpje niet: gewoon mobiel bellen
             }
-        }
-    }
-
-    /** Verco (centrale/SIP) laten bellen en het belscherm naar voren brengen. */
-    internal fun callViaVerco(number: String) {
-        runCatching {
-            (applicationContext as VercoApp).phone.call(number)
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
     companion object {
-        @Volatile private var pending: VercoCallRedirectionService? = null
-        @Volatile private var pendingNumber: String = ""
+        @Volatile private var bypassNumber: String = ""
+        @Volatile private var bypassUntil: Long = 0
 
-        private fun arm(s: VercoCallRedirectionService, number: String) {
-            pending = s; pendingNumber = number
+        /** Verco (centrale/SIP) laten bellen en het belscherm naar voren brengen. */
+        fun callViaVerco(ctx: android.content.Context, number: String) {
+            runCatching {
+                (ctx.applicationContext as VercoApp).phone.call(number)
+                ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         }
 
-        /** Aangeroepen door CallChoiceActivity: "zaak", "prive" of "cancel". */
-        fun decide(choice: String) {
-            val s = pending ?: return
-            val num = pendingNumber
-            pending = null
-            when (choice) {
-                "zaak" -> { s.cancelCall(); s.callViaVerco(num) }
-                "prive" -> s.placeCallUnmodified()
-                else -> s.cancelCall()
-            }
+        /** Het volgende uitgaande gesprek naar dit nummer niet opnieuw onderscheppen (keuze "Privé"). */
+        fun allowMobile(number: String) {
+            bypassNumber = number
+            bypassUntil = System.currentTimeMillis() + 20_000
         }
     }
 }
