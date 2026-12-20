@@ -38,9 +38,9 @@ android {
             val ksFile = System.getenv("UPLOAD_KEYSTORE_FILE")
             if (ksFile != null) {
                 storeFile = file(ksFile)
-                storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
-                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+                storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")?.trim()
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")?.trim()
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")?.trim()
             }
         }
     }

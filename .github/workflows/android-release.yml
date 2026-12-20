@@ -52,7 +52,7 @@ jobs:
             echo "::error::Secret UPLOAD_KEYSTORE_BASE64 ontbreekt. Voeg eerst de vier keystore-secrets toe."
             exit 1
           fi
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf '%s' "$KS_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/upload.jks"
 
       - name: AAB bouwen
         working-directory: android
