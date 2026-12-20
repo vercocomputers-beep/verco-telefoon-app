@@ -108,6 +108,9 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
                 Call.State.Released -> {
                     remember(call)
                     ended()
+                    if (pushRestartPending) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (pushRestartPending && (phase.value == Phase.NONE || phase.value == Phase.ENDED)) restartForPush()
+                    }, 1500)
                 }
                 Call.State.End, Call.State.Error -> ended()
                 else -> {}
@@ -178,6 +181,7 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
         val key = "${cfg.sipUser}|${cfg.domain}|${cfg.port}|${cfg.transport}"
         if (startedFor == key && core != null) return
         stop()
+        lastCfg = cfg
         try {
             val factory = Factory.instance()
             val c = factory.createCore(null, null, context)
@@ -294,16 +298,21 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
         pushToken = token
         pushProject = project
         pushText.value = "Sleutel ontvangen, aanmelden bij de centrale…"
-        val acc = core?.defaultAccount ?: return
-        pushNeedsRegister = true
-        pushRegisterStarted = false
-        pushRetries = 0
-        val p = acc.params.clone()
-        p.contactUriParameters = pushContact()
-        acc.params = p
-        // Forceer een nieuwe aanmelding zodat de push-gegevens meteen bij de centrale staan
-        // (anders blijft de app aangemeld zónder push en kan 'ie bij zwart scherm niet gewekt worden).
-        core?.refreshRegisters()
+        if (core?.defaultAccount == null) return      // start() neemt de sleutel straks zelf mee
+        // De sleutel kwam binnen nadat de app zich al had aangemeld. Het aanmeldadres van een bestaande account
+        // achteraf aanpassen blijkt niet bij de centrale aan te komen (gezien in het logboek van de centrale):
+        // daarom de verbinding opnieuw opbouwen, dan gaat de sleutel met de eerste aanmelding mee.
+        if (phase.value == Phase.NONE || phase.value == Phase.ENDED) restartForPush() else pushRestartPending = true
+    }
+
+    private var pushRestartPending = false
+    private var lastCfg: ProvisioningConfig? = null
+
+    private fun restartForPush() {
+        pushRestartPending = false
+        val cfg = lastCfg ?: return
+        stop()
+        start(cfg)
     }
 
     private fun pushContact(): String? =
