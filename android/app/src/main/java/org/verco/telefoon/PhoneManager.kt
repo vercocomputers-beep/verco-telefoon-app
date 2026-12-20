@@ -37,6 +37,8 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
     )
     /** Of het huidige gesprek beeld (video) heeft. */
     val videoActive = MutableStateFlow(false)
+    /** Het andere toestel heeft het verzoek om beeld tijdens het gesprek geweigerd (bijv. Yealink VP59). */
+    val videoRefused = MutableStateFlow(false)
     private var localHangup = false
     private var finishing = false
     val presence = MutableStateFlow<Map<String, Presence>>(emptyMap())
@@ -145,6 +147,7 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
         muted.value = false
         speaker.value = false
         videoActive.value = false
+        videoRefused.value = false
         runCatching { core?.nativeVideoWindowId = null; core?.nativePreviewWindowId = null }
         PhoneService.callFinished(context)
         if (localHangup) {
@@ -461,6 +464,36 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
         params.isVideoEnabled = want
         runCatching { call.update(params) }
         videoActive.value = want
+        if (want) {
+            // Sommige toestellen weigeren beeld erbij tijdens een lopend gesprek. Na een paar seconden controleren
+            // of het beeld er echt is; zo niet: geen zwart scherm, maar een melding met 'opnieuw bellen met video'.
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                val cur = core?.currentCall
+                if (cur != null && cur == call && phase.value == Phase.ACTIVE &&
+                    !runCatching { cur.currentParams.isVideoEnabled }.getOrDefault(false)) {
+                    videoActive.value = false
+                    videoRefused.value = true
+                }
+            }, 3500)
+        }
+    }
+
+    /** Ophangen en hetzelfde nummer meteen opnieuw bellen, nu met beeld vanaf het begin. */
+    fun redialWithVideo() {
+        val number = remoteNumber.value
+        videoRefused.value = false
+        if (number.isEmpty()) return
+        hangup()
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        var tries = 0
+        val again = object : Runnable {
+            override fun run() {
+                val free = (core?.callsNb ?: 0) == 0 && (phase.value == Phase.NONE || phase.value == Phase.ENDED)
+                if (free) call(number, video = true)
+                else if (tries++ < 12) h.postDelayed(this, 500)
+            }
+        }
+        h.postDelayed(again, 700)
     }
 
     /** Wisselen tussen voor- en achtercamera. */

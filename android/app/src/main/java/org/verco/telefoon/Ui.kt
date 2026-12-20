@@ -481,6 +481,14 @@ fun CallScreen(app: VercoApp) {
     var transfer by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val videoOn by app.phone.videoActive.collectAsState()
+    val videoRefused by app.phone.videoRefused.collectAsState()
+    if (videoRefused) {
+        AlertDialog(onDismissRequest = { app.phone.videoRefused.value = false },
+            title = { Text("Geen beeld") },
+            text = { Text("Het andere toestel accepteert geen video tijdens het gesprek. Bel opnieuw met video, dan gaat het beeld vanaf het begin mee.") },
+            confirmButton = { TextButton(onClick = { app.phone.redialWithVideo() }) { Text("Opnieuw bellen met video") } },
+            dismissButton = { TextButton(onClick = { app.phone.videoRefused.value = false }) { Text("Doorgaan zonder beeld") } })
+    }
     LaunchedEffect(phase) { while (phase == PhoneManager.Phase.ACTIVE) { now = System.currentTimeMillis(); delay(1000) } }
     Box(Modifier.fillMaxSize().background(Navy)) {
     if (videoOn) {
