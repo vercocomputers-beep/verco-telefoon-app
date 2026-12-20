@@ -74,6 +74,14 @@ class PhoneService : Service() {
         /** Inkomend gesprek: melding die het scherm aanzet en de app opent. */
         fun showIncoming(context: Context, who: String) {
             channels(context)
+            // scherm aanzetten: op sommige toestellen blijft het anders zwart terwijl de telefoon wel overgaat
+            runCatching {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                @Suppress("DEPRECATION")
+                pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                        android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                        android.os.PowerManager.ON_AFTER_RELEASE, "verco:scherm").acquire(20_000)
+            }
             val n = NotificationCompat.Builder(context, CH_CALL)
                 .setSmallIcon(android.R.drawable.sym_call_incoming)
                 .setContentTitle("Inkomend gesprek")

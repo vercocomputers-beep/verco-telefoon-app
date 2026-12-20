@@ -305,6 +305,32 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
         if (phase.value == Phase.NONE || phase.value == Phase.ENDED) restartForPush() else pushRestartPending = true
     }
 
+    private var cpuLock: android.os.PowerManager.WakeLock? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+
+    /** Na een pushbericht de telefoon even wakker houden (processor + wifi), anders valt hij weer in slaap
+     *  voordat het gesprek van de centrale binnen is en gaat de app niet over. */
+    @Suppress("DEPRECATION")
+    fun stayAwake(ms: Long) {
+        runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            val l = cpuLock ?: pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "verco:wek").also {
+                it.setReferenceCounted(false); cpuLock = it
+            }
+            l.acquire(ms)
+        }
+        runCatching {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+            val w = wifiLock ?: wm.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "verco:wek").also {
+                it.setReferenceCounted(false); wifiLock = it
+            }
+            w.acquire()
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (phase.value == Phase.NONE || phase.value == Phase.ENDED) runCatching { w.release() }
+            }, ms)
+        }
+    }
+
     private var pushRestartPending = false
     private var lastCfg: ProvisioningConfig? = null
 
@@ -320,6 +346,7 @@ class PhoneManager(private val context: Context, private val recents: RecentStor
 
     /** Gewekt door een pushbericht: meteen opnieuw aanmelden, dan komt het gesprek binnen. */
     fun wake(cfg: ProvisioningConfig) {
+        stayAwake(45_000)
         if (core == null) start(cfg)
         core?.ensureRegistered()
         core?.refreshRegisters()

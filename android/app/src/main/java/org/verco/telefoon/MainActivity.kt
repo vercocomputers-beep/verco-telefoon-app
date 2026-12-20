@@ -87,7 +87,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        showCallOverLock()
         handleLink(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        showCallOverLock()
+    }
+
+    /** Geopend voor een gesprek (melding op volledig scherm): meteen over het vergrendelscherm tonen en scherm aan. */
+    private fun showCallOverLock() {
+        val p = app.phone.phase.value
+        if (p == PhoneManager.Phase.INCOMING || p == PhoneManager.Phase.ACTIVE) lockScreenVisible(true)
     }
 
     private fun handleLink(intent: Intent?) {
